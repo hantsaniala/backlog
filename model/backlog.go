@@ -215,8 +215,18 @@ func loadProjectConfig(path string) (*ProjectConfig, error) {
 		return nil, fmt.Errorf("missing frontmatter in %s", path)
 	}
 	var cfg ProjectConfig
-	if err := yaml.Unmarshal([]byte(parts[1]), &cfg); err != nil {
-		return nil, fmt.Errorf("parse project config %s: %w", path, err)
+	if err := yaml.Unmarshal([]byte(parts[1]), &cfg); err != nil || cfg.ProjectID == "" {
+		// Old format: migrate, then rewrite the file in the new format.
+		migrated, front, merr := migrateLegacyConfig(parts[1], filepath.Dir(path))
+		if merr != nil {
+			if err == nil {
+				err = merr
+			}
+			return nil, fmt.Errorf("parse project config %s: %w", path, err)
+		}
+		cfg = *migrated
+		// Best effort: a read-only file still loads, it just stays in the old format.
+		_ = os.WriteFile(path, []byte("---\n"+string(front)+"---"+parts[2]), 0o644)
 	}
 	if cfg.ExternalProjects == nil {
 		cfg.ExternalProjects = make(map[string]string)
