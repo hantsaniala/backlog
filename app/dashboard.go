@@ -258,26 +258,26 @@ func (s *dashboardModel) View() string {
 		b.WriteString(healthLine)
 		b.WriteString("\n")
 
-		for _, issue := range report.Issues {
-			var icon string
-			var sevColor lipgloss.Color
-			switch issue.Severity {
-			case "error":
-				icon = "  ✖"
-				sevColor = colorError
-			case "warning":
-				icon = "  ⚠"
-				sevColor = colorWarning
-			default:
-				continue
+		// Errors first, then only as many lines as fit under the content above.
+		lines := make([]string, 0, errCount+warnCount)
+		for _, sev := range []string{"error", "warning"} {
+			icon, sevColor := "  ✖", colorError
+			if sev == "warning" {
+				icon, sevColor = "  ⚠", colorWarning
 			}
-			msg := fmt.Sprintf("%s %s", icon, issue.Message)
-			if issue.TaskID != "" {
-				msg += fmt.Sprintf(" [%s]", issue.TaskID)
+			for _, issue := range report.Issues {
+				if issue.Severity != sev {
+					continue
+				}
+				msg := fmt.Sprintf("%s %s", icon, issue.Message)
+				if issue.TaskID != "" {
+					msg += fmt.Sprintf(" [%s]", issue.TaskID)
+				}
+				lines = append(lines, lipgloss.NewStyle().Padding(0, 2).MaxWidth(contentWidth).Foreground(sevColor).Render(msg))
 			}
-			b.WriteString(lipgloss.NewStyle().Padding(0, 2).Foreground(sevColor).Render(msg))
-			b.WriteString("\n")
 		}
+		b.WriteString(strings.Join(capLines(lines, s.height-strings.Count(b.String(), "\n")-1), "\n"))
+		b.WriteString("\n")
 	}
 
 	b.WriteString("\n")
@@ -293,3 +293,16 @@ func (s *dashboardModel) footerHint() string {
 func (s *dashboardModel) footerPos() string { return "" }
 
 func (s *dashboardModel) refresh() {}
+
+// capLines keeps at most max lines (at least 3), replacing the overflow with a "… N more" line.
+func capLines(lines []string, max int) []string {
+	if max < 3 {
+		max = 3
+	}
+	if len(lines) <= max {
+		return lines
+	}
+	more := lipgloss.NewStyle().Padding(0, 2).Foreground(colorTextDim).
+		Render(fmt.Sprintf("    … %d more", len(lines)-max+1))
+	return append(lines[:max-1:max-1], more)
+}
